@@ -294,6 +294,14 @@
     // 没有普通底栏时，保留原有 referString 规则；合集、一起看等例外继续有效。
     return NO;
 }
++ (BOOL)isLivePlaybackController:(UIViewController *)controller {
+    for (NSUInteger depth = 0; controller && depth < 6; depth++, controller = controller.parentViewController) {
+        NSString *name = NSStringFromClass(controller.class);
+        if ([name containsString:@"LivePreStream"] || [name containsString:@"LiveAudience"] ||
+            [name containsString:@"LivePostWork"] || [name containsString:@"LiveStreamPlayer"]) return YES;
+    }
+    return NO;
+}
 // Live 图文也含 TTPlayerView 和有效视频尺寸，不能用播放器存在与否区分。
 + (BOOL)isImageContentController:(UIViewController *)controller {
     for (NSUInteger depth = 0; controller && depth < 5; depth++, controller = controller.parentViewController) {
@@ -570,7 +578,8 @@
     for (NSUInteger i = 0; responder && i < 16; i++, responder = responder.nextResponder) {
         if ([responder isKindOfClass:[UIViewController class]]) {
             NSString *name = NSStringFromClass(responder.class);
-            if ([name containsString:@"PlayVideoViewController"] || [self isImageContentController:(UIViewController *)responder]) {
+            if ([name containsString:@"PlayVideoViewController"] || [self isLivePlaybackController:(UIViewController *)responder] ||
+                [self isImageContentController:(UIViewController *)responder]) {
                 state.owner = (UIViewController *)responder;
                 return state.owner;
             }
@@ -613,7 +622,8 @@
     UIWindow *window = player.window;
     UIViewController *owner = [self owner:player state:state];
     BOOL recommended = [self usesRecommendedLayoutForController:owner];
-    if (![self usesFullscreenLayoutForController:owner]) return native;
+    BOOL live = [self isLivePlaybackController:owner];
+    if (!live && ![self usesFullscreenLayoutForController:owner]) return native;
     if ([self isImageContentController:owner]) {
         state.hasNormalWindowFrame = NO;
         state.normalRenderSize = CGSizeZero;
@@ -633,7 +643,7 @@
     if (CGRectIsNull(viewport) || CGRectIsEmpty(viewport)) return native;
     CGSize media = CGSizeZero;
     if ([owner respondsToSelector:@selector(getPlayerVideoSize)]) media = [(AWEPlayVideoViewController *)owner getPlayerVideoSize];
-    if (media.width <= 0 || media.height <= 0) {
+    if (!live && (media.width <= 0 || media.height <= 0)) {
         // 复用播放器切到图文时，不能沿用上一条视频的毛玻璃关闭态。
         state.hasNormalWindowFrame = NO;
         state.normalRenderSize = CGSizeZero;
@@ -651,7 +661,7 @@
         CGRect fit = [DYYYFullscreenGeometry aspectFit:media inRect:available];
         return CGRectIsNull(fit) ? native : [player.superview convertRect:fit fromView:window];
     }
-    if (!recommended) {
+    if (!recommended && !live) {
         // 原生详情页只共用不透明评论下的避让计算，关闭态保留原有播放器布局。
         if (!activeComment) {
             state.normalWindowFrame = [player.superview convertRect:native toView:window];
@@ -662,7 +672,7 @@
         }
         return native;
     }
-    if (media.width > media.height) {
+    if (!live && media.width > media.height) {
         // 横屏视频沿用原生信息层的布局高度；背景仍由全高 Feed 承载。
         for (UIViewController *controller in [self interactions].allObjects) {
             UIView *interaction = controller.viewIfLoaded;
@@ -680,8 +690,8 @@
         }
         return native;
     }
-    // 竖屏媒体扩展到本页底部；不影响宽度缩小的原生面板/小窗布局。
-    if (fabs(native.size.width - viewport.size.width) < 1 && fabs(native.origin.x) < 1) native.size.height = MAX(native.size.height, viewport.size.height);
+    // 竖屏和直播铺到本页底部。直播流经常是横屏尺寸，按横屏视频留原生高度就会在下面空出一块黑。
+    if (live || (fabs(native.size.width - viewport.size.width) < 1 && fabs(native.origin.x) < 1)) native.size.height = MAX(native.size.height, viewport.size.height);
     if (!activeComment) {
         state.normalWindowFrame = [player.superview convertRect:native toView:window];
         state.normalCell = cell;
@@ -778,8 +788,9 @@
     UIViewController *owner = [self owner:player state:state];
     [self layoutPlayerContainer:owner.parentViewController];
     BOOL recommended = [self usesRecommendedLayoutForController:owner];
-    if (![self usesFullscreenLayoutForController:owner] || [self isImageContentController:owner]) return;
-    if (recommended && DYYYGetBool(@"DYYYEnableFullScreen") && DYYYGetBool(@"DYYYEnableCommentBlur") && [self hasCommentInWindow:player.window]) [self preparePlayer:player];
+    BOOL live = [self isLivePlaybackController:owner];
+    if ((!live && ![self usesFullscreenLayoutForController:owner]) || [self isImageContentController:owner]) return;
+    if (live || (recommended && DYYYGetBool(@"DYYYEnableFullScreen") && DYYYGetBool(@"DYYYEnableCommentBlur") && [self hasCommentInWindow:player.window])) [self preparePlayer:player];
     UIView *render = [self renderView:player];
     if (DYYYGetBool(@"DYYYEnableFullScreen") && ![self hasCommentInWindow:player.window] &&
         state.hasNormalWindowFrame && render.bounds.size.width > 0 && render.bounds.size.height > 0) {

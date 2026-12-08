@@ -7170,6 +7170,48 @@ static void DYYYLiveDurationInstallFromInnerFeedCell(id cell) {
 }
 %end
 
+// 详情页行高基准是「屏高 - 底栏」。作者正在直播，或从直播间进主页作品时，
+// 行高走直播卡的 normalHeight，不走普通详情行高，下面就会空出一条黑。
+static CGFloat DYYYDetailFullCellHeight(CGFloat orig) {
+    if (!DYYYGetBool(@"DYYYEnableFullScreen")) return orig;
+    CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
+    CGFloat diff = screenH - orig;
+    return (orig > 1.0 && diff > 1.0 && diff < 160.0) ? screenH : orig;
+}
+
+%hook AWEDetailFeedScrollDelegateContainer
+- (CGFloat)fixedCellHeight {
+    return DYYYDetailFullCellHeight(%orig);
+}
+%end
+
+%hook AWEUserProfileAdDataLayer
+- (CGFloat)originalTableViewHeight { return DYYYDetailFullCellHeight(%orig); }
+- (void)setOriginalTableViewHeight:(CGFloat)height { %orig(DYYYDetailFullCellHeight(height)); }
+%end
+
+%hook AWEUserProFileAdVideoDataController
+- (CGFloat)originalTableViewHeight { return DYYYDetailFullCellHeight(%orig); }
+- (void)updateOriginalTableViewHeight:(CGFloat)height { %orig(DYYYDetailFullCellHeight(height)); }
+%end
+
+%hook AWELivePostWorkLiveCardLayoutController
+- (CGFloat)originalTableViewHeight { return DYYYDetailFullCellHeight(%orig); }
+- (void)setOriginalTableViewHeight:(CGFloat)height { %orig(DYYYDetailFullCellHeight(height)); }
+%end
+
+%hook AWELivePostWorkLiveCardLayoutDataLayer
+- (CGFloat)normalHeight { return DYYYDetailFullCellHeight(%orig); }
+- (CGFloat)originalTableViewHeight { return DYYYDetailFullCellHeight(%orig); }
+- (void)setOriginalTableViewHeight:(CGFloat)height { %orig(DYYYDetailFullCellHeight(height)); }
+%end
+
+%hook AWEAwemeDetailTableViewController
+- (CGFloat)fixedCellHeight {
+    return DYYYDetailFullCellHeight(%orig);
+}
+%end
+
 // 主页状态栏
 %hook AWEAwemeDetailTableViewController
 - (CGFloat)baseTableViewBottomInset {

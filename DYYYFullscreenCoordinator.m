@@ -297,8 +297,9 @@
 + (BOOL)isLivePlaybackController:(UIViewController *)controller {
     for (NSUInteger depth = 0; controller && depth < 6; depth++, controller = controller.parentViewController) {
         NSString *name = NSStringFromClass(controller.class);
-        if ([name containsString:@"LivePreStream"] || [name containsString:@"LiveAudience"] ||
-            [name containsString:@"LivePostWork"] || [name containsString:@"LiveStreamPlayer"]) return YES;
+        // AWELiveNewPreStreamViewController 中间还有 New，不能写成 LivePreStream。
+        if ([name containsString:@"PreStream"] || [name containsString:@"LiveAudience"] ||
+            [name containsString:@"LivePostWork"] || [name containsString:@"LiveRoom"]) return YES;
     }
     return NO;
 }

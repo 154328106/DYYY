@@ -11526,6 +11526,21 @@ static Class tabBarButtonClass = nil;
 
 %end
 
+// 直播画面经常停在「父视图高度 - 底栏」。只加行高不够，画面本身还是矮一截，下面就是黑的。
+static void DYYYStretchLiveContentView(UIView *view) {
+    if (!DYYYGetBool(@"DYYYEnableFullScreen") || gCurrentTabBarHeight <= 0 || !view.superview) return;
+    UIView *parent = view.superview;
+    CGFloat parentHeight = parent.bounds.size.height;
+    CGFloat parentWidth = parent.bounds.size.width;
+    if (parentHeight <= 1 || parentWidth <= 1) return;
+    CGRect frame = view.frame;
+    CGFloat gap = parentHeight - CGRectGetHeight(frame);
+    if (fabs(CGRectGetWidth(frame) - parentWidth) > 2 || fabs(CGRectGetMinX(frame)) > 2) return;
+    if (gap <= 1 || gap >= 160 || fabs(gap - gCurrentTabBarHeight) >= 2) return;
+    frame.size.height = parentHeight;
+    if (!CGRectEqualToRect(view.frame, frame)) view.frame = frame;
+}
+
 %hook AWEDPlayerFeedPlayerViewController
 
 - (BOOL)enableHDR {
@@ -11538,7 +11553,7 @@ static Class tabBarButtonClass = nil;
 - (void)viewDidLayoutSubviews {
     %orig;
     [DYYYFullscreenCoordinator layoutPlayerContainer:self];
-
+    DYYYStretchLiveContentView(self.contentView);
 }
 
 - (void)setIsAutoPlay:(BOOL)arg0 {
@@ -11574,7 +11589,7 @@ static Class tabBarButtonClass = nil;
 - (void)viewDidLayoutSubviews {
     %orig;
     [DYYYFullscreenCoordinator layoutPlayerContainer:self];
-
+    DYYYStretchLiveContentView(self.contentView);
 }
 
 - (void)setIsAutoPlay:(BOOL)arg0 {
@@ -11596,6 +11611,17 @@ static Class tabBarButtonClass = nil;
     [self setVideoControllerPlaybackRate:speed];
 }
 
+%end
+
+%hook AWELiveNewPreStreamViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    if (!DYYYGetBool(@"DYYYEnableFullScreen")) return;
+    DYYYStretchLiveContentView(self.view);
+    for (UIView *subview in self.view.subviews) {
+        DYYYStretchLiveContentView(subview);
+    }
+}
 %end
 
 %hook AWEFeedTableView

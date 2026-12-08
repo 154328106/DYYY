@@ -364,10 +364,10 @@
     }
     // 首页直播预览没有普通互动层，底栏背景不会被清掉，就会压成截图里那条黑底。
     if (!playback && DYYYGetBool(@"DYYYEnableFullScreen")) {
+        Class buttonClass = NSClassFromString(@"AWENormalModeTabBarGeneralButton");
         for (UIView *subview in bar.subviews) {
-            if (![subview isKindOfClass:[AWENormalModeTabBarGeneralButton class]]) continue;
-            AWENormalModeTabBarGeneralButton *button = (AWENormalModeTabBarGeneralButton *)subview;
-            if (button.status == 2 && [button.accessibilityLabel isEqualToString:@"首页"]) {
+            if (!buttonClass || ![subview isKindOfClass:buttonClass]) continue;
+            if ([[subview valueForKey:@"status"] integerValue] == 2 && [subview.accessibilityLabel isEqualToString:@"首页"]) {
                 playback = YES;
                 break;
             }

@@ -11526,19 +11526,39 @@ static Class tabBarButtonClass = nil;
 
 %end
 
-// 直播画面经常停在「父视图高度 - 底栏」。只加行高不够，画面本身还是矮一截，下面就是黑的。
-static void DYYYStretchLiveContentView(UIView *view) {
-    if (!DYYYGetBool(@"DYYYEnableFullScreen") || gCurrentTabBarHeight <= 0 || !view.superview) return;
+// 直播画面停在底栏上沿，下面是一条实心黑。空隙不一定刚好等于底栏高度，按底部缺口补齐。
+static void DYYYStretchToParentBottom(UIView *view) {
+    if (!DYYYGetBool(@"DYYYEnableFullScreen") || !view.superview || [view.superview isKindOfClass:[UIWindow class]]) return;
     UIView *parent = view.superview;
     CGFloat parentHeight = parent.bounds.size.height;
     CGFloat parentWidth = parent.bounds.size.width;
-    if (parentHeight <= 1 || parentWidth <= 1) return;
+    if (parentHeight < 100 || parentWidth < 100) return;
     CGRect frame = view.frame;
-    CGFloat gap = parentHeight - CGRectGetHeight(frame);
-    if (fabs(CGRectGetWidth(frame) - parentWidth) > 2 || fabs(CGRectGetMinX(frame)) > 2) return;
-    if (gap <= 1 || gap >= 160 || fabs(gap - gCurrentTabBarHeight) >= 2) return;
-    frame.size.height = parentHeight;
+    if (fabs(CGRectGetWidth(frame) - parentWidth) > 3 || fabs(CGRectGetMinX(frame)) > 3) return;
+    CGFloat gap = parentHeight - CGRectGetMaxY(frame);
+    if (gap <= 1 || gap >= 200) return;
+    frame.size.height += gap;
     if (!CGRectEqualToRect(view.frame, frame)) view.frame = frame;
+}
+
+static void DYYYFillLivePreview(UIView *root) {
+    if (!root) return;
+    UIView *view = root;
+    for (NSUInteger depth = 0; depth < 8 && view.superview && ![view.superview isKindOfClass:[UIWindow class]]; depth++) {
+        DYYYStretchToParentBottom(view);
+        if ([view.superview isKindOfClass:[UITableView class]] || [view.superview isKindOfClass:[UICollectionView class]]) break;
+        view = view.superview;
+    }
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+    for (NSUInteger index = 0; index < queue.count && index < 24; index++) {
+        UIView *current = queue[index];
+        for (UIView *subview in current.subviews) {
+            if (subview.hidden || subview.alpha < 0.05 || subview.bounds.size.height < 80) continue;
+            if (subview.bounds.size.width < current.bounds.size.width - 3) continue;
+            DYYYStretchToParentBottom(subview);
+            if (queue.count < 24) [queue addObject:subview];
+        }
+    }
 }
 
 %hook AWEDPlayerFeedPlayerViewController
@@ -11553,7 +11573,7 @@ static void DYYYStretchLiveContentView(UIView *view) {
 - (void)viewDidLayoutSubviews {
     %orig;
     [DYYYFullscreenCoordinator layoutPlayerContainer:self];
-    DYYYStretchLiveContentView(self.contentView);
+    DYYYFillLivePreview(self.contentView);
 }
 
 - (void)setIsAutoPlay:(BOOL)arg0 {
@@ -11589,7 +11609,7 @@ static void DYYYStretchLiveContentView(UIView *view) {
 - (void)viewDidLayoutSubviews {
     %orig;
     [DYYYFullscreenCoordinator layoutPlayerContainer:self];
-    DYYYStretchLiveContentView(self.contentView);
+    DYYYFillLivePreview(self.contentView);
 }
 
 - (void)setIsAutoPlay:(BOOL)arg0 {
@@ -11617,10 +11637,7 @@ static void DYYYStretchLiveContentView(UIView *view) {
 - (void)viewDidLayoutSubviews {
     %orig;
     if (!DYYYGetBool(@"DYYYEnableFullScreen")) return;
-    DYYYStretchLiveContentView(self.view);
-    for (UIView *subview in self.view.subviews) {
-        DYYYStretchLiveContentView(subview);
-    }
+    DYYYFillLivePreview(self.view);
 }
 %end
 
